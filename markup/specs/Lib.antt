@@ -3,7 +3,7 @@ from RattleGenerated.Prelude use
     Bool, List, [], cond, eqb, false, leb, length, ltb, not, refl, true, ℕ, ◌%◌, ◌&&◌, ◌++◌, ◌+◌, ◌/◌, ◌<◌,
     ◌||◌, ◌∷◌, ◌≡◌
 from Rattle.markup.types use
-    Name, Tag, Html, Head, Title, Meta, Link, Script, Body, Header, Main, Section, Article, Footer, Nav, Div, Span, H1, H2, H3, P, A, Img, Charset, Name, Content, Lang, Class, Id, Href, Src, Alt, Rel, Defer
+    Tag, Html, Head, Title, Meta, Link, Script, Body, Header, Main, Section, Article, Footer, Nav, Div, Span, H1, H2, H3, P, A, Img, Charset, Name, Name-Type, Content, Lang, Class, Id, Href, Src, Alt, Rel, Defer
 
 abbrev pub escape : ℕ → List ℕ
 escape byte =
@@ -47,7 +47,7 @@ tag_text P = [ 112 ]
 tag_text A = [ 97 ]
 tag_text Img = [ 105, 109, 103 ]
 
-abbrev pub name_text : Name → List ℕ
+abbrev pub name_text : Name-Type → List ℕ
 name_text Charset = [ 99, 104, 97, 114, 115, 101, 116 ]
 name_text Name = [ 110, 97, 109, 101 ]
 name_text Content = [ 99, 111, 110, 116, 101, 110, 116 ]
