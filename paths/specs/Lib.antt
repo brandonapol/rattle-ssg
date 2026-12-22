@@ -1,0 +1,34 @@
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, eqb, false, leb, ltb, not, true, ℕ, ◌%◌, ◌&&◌, ◌++◌, ◌+◌, ◌/◌, ◌||◌, ◌∷◌
+
+abbrev pub has_no_separator : List ℕ → Bool
+has_no_separator [] = true
+has_no_separator (byte ∷ rest) = not (eqb byte 0 || eqb byte 47) && has_no_separator rest
+
+abbrev pub is_dots : List ℕ → Bool
+is_dots [] = true
+is_dots (a ∷ []) = eqb a 46
+is_dots (a ∷ b ∷ []) = eqb a 46 && eqb b 46
+is_dots (_ ∷ _ ∷ _ ∷ _) = false
+
+abbrev pub is_safe : List ℕ → Bool
+is_safe text = has_no_separator text && not (is_dots text)
+
+abbrev pub is_between : (low high byte : ℕ) → Bool
+is_between low high byte = leb low byte && leb byte high
+
+abbrev pub is_unreserved : ℕ → Bool
+is_unreserved byte =
+    is_between 48 57 byte
+    || (is_between 65 90 byte
+      || (is_between 97 122 byte || (eqb byte 45 || (eqb byte 46 || (eqb byte 95 || eqb byte 126)))))
+
+abbrev pub hex_digit : ℕ → ℕ
+hex_digit value = cond (ltb value 10) (48 + value) (55 + value)
+
+abbrev pub encode : ℕ → List ℕ
+encode byte = cond (is_unreserved byte) [ byte ] [ 37, hex_digit (byte / 16), hex_digit (byte % 16) ]
+
+abbrev pub encoded : List ℕ → List ℕ
+encoded [] = []
+encoded (byte ∷ rest) = encode byte ++ encoded rest

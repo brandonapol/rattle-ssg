@@ -1,0 +1,11 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use ◌++◌, ◌≡◌
+from Rattle.markup.crate.given use push_all_escaped-given
+from Rattle.markup.specs use escaped
+
+abbrev pub push_all_escaped {𝓁} : push_all_escaped-given {𝓁, _}
+push_all_escaped = record {
+  loop-byte = λ now. now.out.old ++ escaped now.byte-iterator ≡ now.args.out.old ++ escaped now.text.now;
+}

@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "rattle_ssg",
+    o3 = True,
+    deps = [
+        "//markup",
+        "//paths",
+        "@rattle//library/std",
+    ],
+)

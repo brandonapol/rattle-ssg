@@ -1,0 +1,73 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, eqb, false, leb, length, ltb, not, refl, true, ℕ, ◌%◌, ◌&&◌, ◌++◌, ◌+◌, ◌/◌, ◌<◌,
+    ◌||◌, ◌∷◌, ◌≡◌
+from Rattle.markup.types use
+    Name, Tag, Html, Head, Title, Meta, Link, Script, Body, Header, Main, Section, Article, Footer, Nav, Div, Span, H1, H2, H3, P, A, Img, Charset, Name, Content, Lang, Class, Id, Href, Src, Alt, Rel, Defer
+
+abbrev pub escape : ℕ → List ℕ
+escape byte =
+    cond (eqb byte 38) [ 38, 97, 109, 112, 59 ]
+      (cond (eqb byte 60) [ 38, 108, 116, 59 ]
+        (cond (eqb byte 62) [ 38, 103, 116, 59 ]
+          (cond (eqb byte 34) [ 38, 113, 117, 111, 116, 59 ]
+            (cond (eqb byte 39) [ 38, 35, 51, 57, 59 ] [ byte ]))))
+
+abbrev pub escaped : List ℕ → List ℕ
+escaped [] = []
+escaped (byte ∷ rest) = escape byte ++ escaped rest
+
+abbrev pub is_inert : ℕ → Bool
+is_inert byte = not (eqb byte 60 || (eqb byte 62 || (eqb byte 34 || eqb byte 39)))
+
+abbrev pub all_inert : List ℕ → Bool
+all_inert [] = true
+all_inert (byte ∷ rest) = is_inert byte && all_inert rest
+
+abbrev pub tag_text : Tag → List ℕ
+tag_text Html = [ 104, 116, 109, 108 ]
+tag_text Head = [ 104, 101, 97, 100 ]
+tag_text Title = [ 116, 105, 116, 108, 101 ]
+tag_text Meta = [ 109, 101, 116, 97 ]
+tag_text Link = [ 108, 105, 110, 107 ]
+tag_text Script = [ 115, 99, 114, 105, 112, 116 ]
+tag_text Body = [ 98, 111, 100, 121 ]
+tag_text Header = [ 104, 101, 97, 100, 101, 114 ]
+tag_text Main = [ 109, 97, 105, 110 ]
+tag_text Section = [ 115, 101, 99, 116, 105, 111, 110 ]
+tag_text Article = [ 97, 114, 116, 105, 99, 108, 101 ]
+tag_text Footer = [ 102, 111, 111, 116, 101, 114 ]
+tag_text Nav = [ 110, 97, 118 ]
+tag_text Div = [ 100, 105, 118 ]
+tag_text Span = [ 115, 112, 97, 110 ]
+tag_text H1 = [ 104, 49 ]
+tag_text H2 = [ 104, 50 ]
+tag_text H3 = [ 104, 51 ]
+tag_text P = [ 112 ]
+tag_text A = [ 97 ]
+tag_text Img = [ 105, 109, 103 ]
+
+abbrev pub name_text : Name → List ℕ
+name_text Charset = [ 99, 104, 97, 114, 115, 101, 116 ]
+name_text Name = [ 110, 97, 109, 101 ]
+name_text Content = [ 99, 111, 110, 116, 101, 110, 116 ]
+name_text Lang = [ 108, 97, 110, 103 ]
+name_text Class = [ 99, 108, 97, 115, 115 ]
+name_text Id = [ 105, 100 ]
+name_text Href = [ 104, 114, 101, 102 ]
+name_text Src = [ 115, 114, 99 ]
+name_text Alt = [ 97, 108, 116 ]
+name_text Rel = [ 114, 101, 108 ]
+name_text Defer = [ 100, 101, 102, 101, 114 ]
+
+abbrev pub attribute : (name value : List ℕ) → List ℕ
+attribute name value = [ 32 ] ++ (name ++ ([ 61, 34 ] ++ (escaped value ++ [ 34 ])))
+
+abbrev pub opening : (tag attributes : List ℕ) → List ℕ
+opening tag attributes = [ 60 ] ++ (tag ++ (attributes ++ [ 62 ]))
+
+abbrev pub element : (tag attributes children : List ℕ) → List ℕ
+element tag attributes children = opening tag attributes ++ (children ++ ([ 60, 47 ] ++ (tag ++ [ 62 ])))
+
+abbrev pub doctype : List ℕ
+doctype = [ 60, 33, 100, 111, 99, 116, 121, 112, 101, 32, 104, 116, 109, 108, 62 ]

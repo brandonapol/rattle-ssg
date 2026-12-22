@@ -1,0 +1,150 @@
+use std::fs;
+
+use crate::content::{self, Entry, Link};
+
+pub struct Home {
+    pub image: Option<Link>,
+    pub paragraphs: Vec<String>,
+}
+
+pub struct Site {
+    pub title: String,
+    pub brand: String,
+    pub icon: Option<String>,
+    pub collection: String,
+    pub heading: String,
+    pub back: String,
+    pub copyright: String,
+    pub stylesheets: Vec<String>,
+    pub scripts: Vec<String>,
+    pub nav: Vec<Link>,
+    pub footer: Vec<Link>,
+    pub home: Home,
+    pub entries: Vec<Entry>,
+}
+
+struct Fields {
+    path: String,
+    pairs: Vec<(String, String)>,
+}
+
+const KEYS: [&str; 11] = [
+    "title",
+    "brand",
+    "icon",
+    "collection",
+    "heading",
+    "back",
+    "copyright",
+    "stylesheet",
+    "script",
+    "nav",
+    "footer",
+];
+
+impl Fields {
+    fn load(path: String) -> Result<Fields, String> {
+        let text = content::read(&path)?;
+        let mut pairs = Vec::new();
+        for line in text.lines().map(|line| line.trim()).filter(|line| !line.is_empty()) {
+            match content::field(line) {
+                Some((key, value)) if KEYS.iter().any(|known| *known == key) => {
+                    pairs.push((key.to_string(), value.to_string()))
+                }
+                _ => return Err(format!("{path}: unknown setting `{line}`")),
+            }
+        }
+        Ok(Fields { path, pairs })
+    }
+
+    fn many(&self, key: &str) -> Vec<String> {
+        self.pairs
+            .iter()
+            .filter(|pair| pair.0 == key)
+            .map(|pair| pair.1.clone())
+            .collect()
+    }
+
+    fn optional(&self, key: &str) -> Result<Option<String>, String> {
+        let mut values = self.many(key);
+        if values.len() > 1 {
+            return Err(format!("{}: `{key}` is set twice", self.path));
+        }
+        Ok(values.pop())
+    }
+
+    fn one(&self, key: &str) -> Result<String, String> {
+        self.optional(key)?
+            .ok_or_else(|| format!("{}: missing `{key}:`", self.path))
+    }
+
+    fn links(&self, key: &str) -> Result<Vec<Link>, String> {
+        let mut links = Vec::new();
+        for value in self.many(key) {
+            links.push(content::link(&self.path, &value)?);
+        }
+        Ok(links)
+    }
+}
+
+fn home(path: String) -> Result<Home, String> {
+    let text = content::read(&path)?;
+    let mut image = None;
+    let mut paragraphs = Vec::new();
+    let mut lines: Vec<&str> = Vec::new();
+    for line in text.lines().map(|line| line.trim()) {
+        if line.is_empty() {
+            if !lines.is_empty() {
+                paragraphs.push(lines.join(" "));
+                lines.clear();
+            }
+        } else if let Some(value) = line.strip_prefix("image:") {
+            image = Some(content::link(&path, value)?);
+        } else {
+            lines.push(line);
+        }
+    }
+    if !lines.is_empty() {
+        paragraphs.push(lines.join(" "));
+    }
+    Ok(Home { image, paragraphs })
+}
+
+fn entries(folder: String) -> Result<Vec<Entry>, String> {
+    let mut names = Vec::new();
+    for item in fs::read_dir(&folder).map_err(|error| format!("{folder}: {error}"))? {
+        let item = item.map_err(|error| format!("{folder}: {error}"))?;
+        let name = item.file_name().to_string_lossy().to_string();
+        if name.ends_with(".txt") {
+            names.push(name);
+        }
+    }
+    names.sort();
+    let mut entries = Vec::new();
+    for name in &names {
+        let path = format!("{folder}/{name}");
+        entries.push(content::entry(&path, &content::read(&path)?)?);
+    }
+    Ok(entries)
+}
+
+pub fn load(source: &str) -> Result<Site, String> {
+    let fields = Fields::load(format!("{source}/site.txt"))?;
+    let collection = fields.one("collection")?;
+    let entries = entries(format!("{source}/{collection}"))?;
+    Ok(Site {
+        title: fields.one("title")?,
+        brand: fields.one("brand")?,
+        icon: fields.optional("icon")?,
+        heading: fields.one("heading")?,
+        back: fields.one("back")?,
+        copyright: fields.one("copyright")?,
+        stylesheets: fields.many("stylesheet"),
+        scripts: fields.many("script"),
+        nav: fields.links("nav")?,
+        footer: fields.links("footer")?,
+        home: home(format!("{source}/home.txt"))?,
+        collection,
+        entries,
+    })
+}

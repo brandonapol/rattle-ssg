@@ -1,0 +1,17 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use ◌++◌, ◌≡◌
+from Rattle.paths.crate.given use has_no_separator-given, impl-Segment-encoded-given
+from Rattle.paths.specs use encoded
+use Rattle.paths.specs as specs
+
+abbrev pub has_no_separator {𝓁} : has_no_separator-given {𝓁, _}
+has_no_separator = record {
+  loop-byte = λ now. specs.has_no_separator now.byte-iterator ≡ specs.has_no_separator now.bytes.now;
+}
+
+abbrev pub impl-Segment-encoded {𝓁} : impl-Segment-encoded-given {𝓁, _}
+impl-Segment-encoded = record {
+  loop-byte = λ now. now.out ++ encoded now.byte-iterator ≡ encoded now.self.now;
+}

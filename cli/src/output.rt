@@ -1,0 +1,100 @@
+use std::fs;
+
+use crate::content::{self, Span};
+use crate::pages::{self, Page};
+use crate::site::Site;
+
+fn walk(root: &str, folder: &str, files: &mut Vec<String>) -> Result<(), String> {
+    let path = format!("{root}{folder}");
+    for item in fs::read_dir(&path).map_err(|error| format!("{path}: {error}"))? {
+        let item = item.map_err(|error| format!("{path}: {error}"))?;
+        let name = format!("{folder}/{}", item.file_name().to_string_lossy());
+        let kind = item.file_type().map_err(|error| format!("{root}{name}: {error}"))?;
+        if kind.is_dir() {
+            walk(root, &name, files)?;
+        } else if kind.is_file() {
+            files.push(name);
+        } else {
+            return Err(format!("{root}{name}: not a file or a folder"));
+        }
+    }
+    Ok(())
+}
+
+pub fn static_files(root: &str) -> Result<Vec<String>, String> {
+    let mut files = Vec::new();
+    walk(root, "", &mut files)?;
+    files.sort();
+    Ok(files)
+}
+
+fn page_file(page: &Page) -> String {
+    format!("{}/index.html", pages::folder(&page.segments))
+}
+
+fn targets(site: &Site) -> Vec<String> {
+    let mut targets: Vec<String> = Vec::new();
+    targets.extend(site.icon.iter().cloned());
+    targets.extend(site.stylesheets.iter().cloned());
+    targets.extend(site.scripts.iter().cloned());
+    targets.extend(site.nav.iter().map(|link| link.target.clone()));
+    targets.extend(site.footer.iter().map(|link| link.target.clone()));
+    targets.extend(site.home.image.iter().map(|link| link.target.clone()));
+    for paragraph in &site.home.paragraphs {
+        for span in content::spans(paragraph) {
+            if let Span::Link(link) = span {
+                targets.push(link.target);
+            }
+        }
+    }
+    targets
+}
+
+fn is_external(target: &str) -> bool {
+    ["https://", "http://", "mailto:"].iter().any(|scheme| target.starts_with(*scheme))
+}
+
+pub fn check(site: &Site, pages: &[Page], files: &[String]) -> Result<(), String> {
+    let mut outputs: Vec<String> = pages.iter().map(page_file).collect();
+    outputs.push(String::from("/404.html"));
+    outputs.extend(files.iter().cloned());
+    outputs.sort();
+    for pair in outputs.windows(2) {
+        if pair[0] == pair[1] {
+            return Err(format!("two outputs share the path {}", pair[0]));
+        }
+    }
+
+    let urls: Vec<String> = pages.iter().map(|page| pages::url(&page.segments)).collect();
+    for target in targets(site) {
+        let exists = urls.iter().any(|url| *url == target) || files.iter().any(|file| *file == target);
+        if !exists && !is_external(&target) {
+            return Err(format!("the link `{target}` leads nowhere"));
+        }
+    }
+    Ok(())
+}
+
+fn make_folder(path: &str) -> Result<(), String> {
+    fs::create_dir_all(path).map_err(|error| format!("{path}: {error}"))
+}
+
+fn write_file(path: &str, contents: &[u8]) -> Result<(), String> {
+    fs::write(path, contents).map_err(|error| format!("{path}: {error}"))
+}
+
+pub fn write(source: &str, destination: &str, site: &Site, pages: &[Page], files: &[String]) -> Result<(), String> {
+    fs::create_dir(destination).map_err(|error| format!("{destination}: {error}"))?;
+    for file in files {
+        if let Some((folder, _)) = file.rsplit_once('/') {
+            make_folder(&format!("{destination}{folder}"))?;
+        }
+        let from = format!("{source}/static{file}");
+        fs::copy(&from, format!("{destination}{file}")).map_err(|error| format!("{from}: {error}"))?;
+    }
+    for page in pages {
+        make_folder(&format!("{destination}{}", pages::folder(&page.segments)))?;
+        write_file(&format!("{destination}{}", page_file(page)), page.html.as_bytes())?;
+    }
+    write_file(&format!("{destination}/404.html"), pages::not_found(site).as_bytes())
+}

@@ -1,0 +1,98 @@
+#![targets("x86_64-linux")]
+#![total]
+
+use std::marker::Model;
+
+#[derive(Drop)]
+pub struct Segment {
+    text: String,
+    ghost safe: { specs.is_safe text ≡ true },
+}
+
+impl Model for Segment {
+    ghost Value = { List ℕ };
+    ghost Segment = { λ text. text };
+}
+
+fn has_no_separator(bytes: &[u8]) -> bool
+    ensures { result ≡ specs.has_no_separator bytes.now }
+{
+    for &byte in bytes {
+        if byte == 0 || byte == b'/' {
+            return false;
+        }
+    }
+    true
+}
+
+fn is_dots(bytes: &[u8]) -> bool
+    ensures { result ≡ specs.is_dots bytes.now }
+{
+    match bytes {
+        [] => true,
+        [b'.'] => true,
+        [b'.', b'.'] => true,
+        _ => false,
+    }
+}
+
+fn hex_digit(value: u8) -> u8
+    requires { value < 16 }
+    ensures { result ≡ specs.hex_digit value }
+{
+    if value < 10 { 48 + value } else { 55 + value }
+}
+
+fn is_unreserved(byte: u8) -> bool
+    ensures { result ≡ specs.is_unreserved byte }
+{
+    (48 <= byte && byte <= 57)
+        || (65 <= byte && byte <= 90)
+        || (97 <= byte && byte <= 122)
+        || byte == 45
+        || byte == 46
+        || byte == 95
+        || byte == 126
+}
+
+fn push_encoded(out: &mut Vec<u8>, byte: u8)
+    ensures { out.new ≡ out.old ++ specs.encode byte }
+{
+    if is_unreserved(byte) {
+        out.push(byte);
+    } else {
+        out.push(b'%');
+        out.push(hex_digit(byte / 16));
+        out.push(hex_digit(byte % 16));
+    }
+}
+
+impl Segment {
+    pub fn new(text: String) -> Option<Segment>
+        ensures accepts { specs.is_safe text ≡ true → result ≡ Some text }
+        ensures rejects { specs.is_safe text ≡ false → result ≡ None }
+    {
+        if has_no_separator(text.as_bytes()) && !is_dots(text.as_bytes()) {
+            Some(Segment { text })
+        } else {
+            None
+        }
+    }
+
+    pub fn as_str(&self) -> &str
+        ensures same { result.now ≡ self.now }
+        ensures safe { specs.is_safe self.now ≡ true }
+    {
+        self.text.as_str()
+    }
+
+    pub fn encoded(&self) -> Vec<u8>
+        ensures { result ≡ specs.encoded self.now }
+    {
+        let mut out = Vec::new();
+        for &byte in self.text.as_bytes() {
+            push_encoded(&mut out, byte);
+        }
+        out
+    }
+}

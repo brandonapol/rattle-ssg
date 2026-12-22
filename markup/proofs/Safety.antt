@@ -1,0 +1,14 @@
+from RattleGenerated.Prelude use List, [], refl, true, ℕ, ◌++◌, ◌∷◌, ◌≡◌, ◌&&◌
+from Rattle.markup.specs use all_inert, escape, escaped
+
+all_inert-append : (xs ys : List ℕ) → all_inert xs ≡ true → all_inert ys ≡ true → all_inert (xs ++ ys) ≡ true
+all_inert-append [] ys _ second = second
+all_inert-append (x ∷ xs) ys first second = grind_qf (all_inert-append xs ys)
+
+escape_is_inert : (byte : ℕ) → all_inert (escape byte) ≡ true
+escape_is_inert byte = grind_qf
+
+pub escaped_is_inert : (text : List ℕ) → all_inert (escaped text) ≡ true
+escaped_is_inert [] = refl
+escaped_is_inert (byte ∷ rest) =
+    all_inert-append (escape byte) (escaped rest) (escape_is_inert byte) (escaped_is_inert rest)

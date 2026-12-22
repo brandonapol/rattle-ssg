@@ -1,0 +1,184 @@
+use markup::{Attributes, Html, Name, Tag};
+use paths::Segment;
+
+use crate::content::{self, Entry, Link, Span};
+use crate::site::Site;
+
+pub struct Page {
+    pub segments: Vec<Segment>,
+    pub html: Html,
+}
+
+fn none() -> Attributes {
+    Attributes::new()
+}
+
+fn class(value: &str) -> Attributes {
+    none().with(Name::Class, value)
+}
+
+fn join(parts: Vec<Html>) -> Html {
+    parts.into_iter().fold(Html::empty(), |all, part| all.then(part))
+}
+
+fn anchor(class_name: &str, target: &str, label: &str) -> Html {
+    let attributes = if class_name.is_empty() { none() } else { class(class_name) };
+    Html::element(Tag::A, attributes.with(Name::Href, target), Html::text(label))
+}
+
+fn anchors(class_name: &str, links: &[Link]) -> Html {
+    join(links.iter().map(|link| anchor(class_name, &link.target, &link.label)).collect())
+}
+
+fn segment(text: &str) -> Result<Segment, String> {
+    Segment::new(text.to_string()).ok_or_else(|| format!("`{text}` can't be a folder's name"))
+}
+
+pub fn url(segments: &[Segment]) -> String {
+    let mut url = String::from("/");
+    for segment in segments {
+        url.push_str(&String::from_utf8_lossy(&segment.encoded()));
+        url.push('/');
+    }
+    url
+}
+
+pub fn folder(segments: &[Segment]) -> String {
+    let mut folder = String::new();
+    for segment in segments {
+        folder.push('/');
+        folder.push_str(segment.as_str());
+    }
+    folder
+}
+
+fn head(site: &Site, title: &str) -> Html {
+    let meta = |name: &str, content: &str| {
+        Html::void(Tag::Meta, none().with(Name::Name, name).with(Name::Content, content))
+    };
+    let link = |rel: &str, target: &str| {
+        Html::void(Tag::Link, none().with(Name::Rel, rel).with(Name::Href, target))
+    };
+    let mut parts = vec![
+        Html::void(Tag::Meta, none().with(Name::Charset, "utf-8")),
+        meta("viewport", "width=device-width, initial-scale=1"),
+        Html::element(Tag::Title, none(), Html::text(title)),
+    ];
+    if let Some(icon) = &site.icon {
+        parts.push(link("icon", icon));
+    }
+    for stylesheet in &site.stylesheets {
+        parts.push(link("stylesheet", stylesheet));
+    }
+    for script in &site.scripts {
+        let attributes = none().with(Name::Src, script).with(Name::Defer, "");
+        parts.push(Html::element(Tag::Script, attributes, Html::empty()));
+    }
+    Html::element(Tag::Head, none(), join(parts))
+}
+
+fn document(site: &Site, title: &str, main: Html) -> Html {
+    let header = Html::element(
+        Tag::Header,
+        class("navbar"),
+        anchor("brand", "/", &site.brand).then(Html::element(Tag::Nav, none(), anchors("navbar-item", &site.nav))),
+    );
+    let year = Html::element(Tag::Span, none().with(Name::Id, "year"), Html::empty());
+    let copyright = join(vec![Html::text("© "), Html::text(&site.copyright), Html::text(" "), year]);
+    let footer = Html::element(
+        Tag::Footer,
+        class("footer"),
+        Html::element(Tag::Div, class("links"), anchors("", &site.footer))
+            .then(Html::element(Tag::Div, class("copyright"), copyright)),
+    );
+    let body = join(vec![header, Html::element(Tag::Main, class("container"), main), footer]);
+    let root = head(site, title).then(Html::element(Tag::Body, none(), body));
+    Html::document(Html::element(Tag::Html, none().with(Name::Lang, "en"), root))
+}
+
+fn paragraph(text: &str) -> Html {
+    let spans = content::spans(text);
+    let parts = spans.iter().map(|span| match span {
+        Span::Text(text) => Html::text(text),
+        Span::Link(link) => anchor("", &link.target, &link.label),
+    });
+    Html::element(Tag::P, class("body-text"), join(parts.collect()))
+}
+
+fn home(site: &Site) -> Html {
+    let paragraphs = site.home.paragraphs.iter().map(|text| paragraph(text)).collect();
+    let text = Html::element(Tag::Div, class("home-text"), join(paragraphs));
+    match &site.home.image {
+        Some(image) => {
+            let attributes = none()
+                .with(Name::Id, "hero")
+                .with(Name::Src, &image.target)
+                .with(Name::Alt, &image.label);
+            text.then(Html::element(Tag::Div, class("image"), Html::void(Tag::Img, attributes)))
+        }
+        None => text,
+    }
+}
+
+fn article(entry: &Entry, title: Html) -> Html {
+    let sections = entry.sections.iter().map(|section| {
+        let lines = section.lines.iter().map(|line| Html::element(Tag::P, none(), Html::text(line)));
+        let heading = Html::element(Tag::H3, none(), Html::text(&section.heading));
+        Html::element(Tag::Section, none(), heading.then(join(lines.collect())))
+    });
+    let parts = title.then(join(sections.collect()));
+    Html::element(Tag::Article, class("card"), parts)
+}
+
+fn index(site: &Site, targets: &[String]) -> Html {
+    let links = site
+        .entries
+        .iter()
+        .zip(targets.iter())
+        .map(|(entry, target)| anchor("nav-tabs", target, &entry.title));
+    let contents = Html::element(Tag::H1, class("center"), Html::text(&site.heading)).then(join(links.collect()));
+    let cards = site.entries.iter().zip(targets.iter()).map(|(entry, target)| {
+        article(entry, Html::element(Tag::H2, class("title"), anchor("card-link", target, &entry.title)))
+    });
+    Html::element(Tag::Section, class("contents"), contents).then(join(cards.collect()))
+}
+
+fn single(site: &Site, entry: &Entry, collection_url: &str) -> Html {
+    let title = Html::element(Tag::H1, class("title"), Html::text(&entry.title));
+    anchor("back-button", collection_url, &site.back).then(article(entry, title))
+}
+
+pub fn not_found(site: &Site) -> Html {
+    let main = join(vec![
+        Html::element(Tag::H1, class("center"), Html::text("404")),
+        Html::element(
+            Tag::P,
+            class("body-text"),
+            Html::text("Couldn't find this page. Sorry! Try going back to the homepage and navigating from there."),
+        ),
+        anchor("back-button", "/", "Back home"),
+    ]);
+    document(site, &site.title, main)
+}
+
+pub fn all(site: &Site) -> Result<Vec<Page>, String> {
+    let mut pages = Vec::new();
+    let mut targets = Vec::new();
+    let collection_url = url(&[segment(&site.collection)?]);
+    for entry in &site.entries {
+        let segments = vec![segment(&site.collection)?, segment(&entry.title)?];
+        targets.push(url(&segments));
+        let title = format!("{} | {}", entry.title, site.title);
+        let html = document(site, &title, single(site, entry, &collection_url));
+        pages.push(Page { segments, html });
+    }
+    pages.push(Page {
+        segments: vec![segment(&site.collection)?],
+        html: document(site, &site.title, index(site, &targets)),
+    });
+    pages.push(Page {
+        segments: Vec::new(),
+        html: document(site, &site.title, home(site)),
+    });
+    Ok(pages)
+}

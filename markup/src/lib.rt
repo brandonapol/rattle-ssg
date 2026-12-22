@@ -1,0 +1,212 @@
+#![targets("x86_64-linux")]
+#![total]
+
+use std::marker::Model;
+
+#[derive(Drop)]
+pub struct Html {
+    bytes: Vec<u8>,
+}
+
+impl Model for Html {
+    ghost Value = { List ℕ };
+    ghost Html = { λ bytes. bytes };
+}
+
+#[derive(Drop)]
+pub struct Attributes {
+    bytes: Vec<u8>,
+}
+
+impl Model for Attributes {
+    ghost Value = { List ℕ };
+    ghost Attributes = { λ bytes. bytes };
+}
+
+#[derive(Clone, Copy)]
+pub enum Tag {
+    Html,
+    Head,
+    Title,
+    Meta,
+    Link,
+    Script,
+    Body,
+    Header,
+    Main,
+    Section,
+    Article,
+    Footer,
+    Nav,
+    Div,
+    Span,
+    H1,
+    H2,
+    H3,
+    P,
+    A,
+    Img,
+}
+
+#[derive(Clone, Copy)]
+pub enum Name {
+    Charset,
+    Name,
+    Content,
+    Lang,
+    Class,
+    Id,
+    Href,
+    Src,
+    Alt,
+    Rel,
+    Defer,
+}
+
+fn tag_text(tag: Tag) -> &'static [u8]
+    ensures { result.now ≡ specs.tag_text tag }
+{
+    match tag {
+        Tag::Html => b"html",
+        Tag::Head => b"head",
+        Tag::Title => b"title",
+        Tag::Meta => b"meta",
+        Tag::Link => b"link",
+        Tag::Script => b"script",
+        Tag::Body => b"body",
+        Tag::Header => b"header",
+        Tag::Main => b"main",
+        Tag::Section => b"section",
+        Tag::Article => b"article",
+        Tag::Footer => b"footer",
+        Tag::Nav => b"nav",
+        Tag::Div => b"div",
+        Tag::Span => b"span",
+        Tag::H1 => b"h1",
+        Tag::H2 => b"h2",
+        Tag::H3 => b"h3",
+        Tag::P => b"p",
+        Tag::A => b"a",
+        Tag::Img => b"img",
+    }
+}
+
+fn name_text(name: Name) -> &'static [u8]
+    ensures { result.now ≡ specs.name_text name }
+{
+    match name {
+        Name::Charset => b"charset",
+        Name::Name => b"name",
+        Name::Content => b"content",
+        Name::Lang => b"lang",
+        Name::Class => b"class",
+        Name::Id => b"id",
+        Name::Href => b"href",
+        Name::Src => b"src",
+        Name::Alt => b"alt",
+        Name::Rel => b"rel",
+        Name::Defer => b"defer",
+    }
+}
+
+fn push_escaped(out: &mut Vec<u8>, byte: u8)
+    ensures { out.new ≡ out.old ++ specs.escape byte }
+{
+    match byte {
+        b'&' => out.extend_from_slice(b"&amp;"),
+        b'<' => out.extend_from_slice(b"&lt;"),
+        b'>' => out.extend_from_slice(b"&gt;"),
+        b'"' => out.extend_from_slice(b"&quot;"),
+        b'\'' => out.extend_from_slice(b"&#39;"),
+        _ => out.push(byte),
+    }
+}
+
+fn push_all_escaped(out: &mut Vec<u8>, text: &[u8])
+    ensures { out.new ≡ out.old ++ specs.escaped text.now }
+{
+    for &byte in text {
+        push_escaped(out, byte);
+    }
+}
+
+impl Attributes {
+    pub fn new() -> Attributes
+        ensures { result ≡ [] }
+    {
+        Attributes { bytes: Vec::new() }
+    }
+
+    pub fn with(self, name: Name, value: &str) -> Attributes
+        ensures { result ≡ self ++ specs.attribute (specs.name_text name) value.now }
+    {
+        let mut bytes = self.bytes;
+        bytes.push(b' ');
+        bytes.extend_from_slice(name_text(name));
+        bytes.extend_from_slice(b"=\"");
+        push_all_escaped(&mut bytes, value.as_bytes());
+        bytes.push(b'"');
+        Attributes { bytes }
+    }
+}
+
+impl Html {
+    pub fn empty() -> Html
+        ensures { result ≡ [] }
+    {
+        Html { bytes: Vec::new() }
+    }
+
+    pub fn document(root: Html) -> Html
+        ensures { result ≡ specs.doctype ++ root }
+    {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"<!doctype html>");
+        bytes.extend_from_slice(root.bytes.as_slice());
+        Html { bytes }
+    }
+
+    pub fn text(text: &str) -> Html
+        ensures { result ≡ specs.escaped text.now }
+    {
+        let mut bytes = Vec::new();
+        push_all_escaped(&mut bytes, text.as_bytes());
+        Html { bytes }
+    }
+
+    pub fn then(self, next: Html) -> Html
+        ensures { result ≡ self ++ next }
+    {
+        let mut bytes = self.bytes;
+        bytes.extend_from_slice(next.bytes.as_slice());
+        Html { bytes }
+    }
+
+    pub fn void(tag: Tag, attributes: Attributes) -> Html
+        ensures { result ≡ specs.opening (specs.tag_text tag) attributes }
+    {
+        let mut bytes = Vec::new();
+        bytes.push(b'<');
+        bytes.extend_from_slice(tag_text(tag));
+        bytes.extend_from_slice(attributes.bytes.as_slice());
+        bytes.push(b'>');
+        Html { bytes }
+    }
+
+    pub fn element(tag: Tag, attributes: Attributes, children: Html) -> Html
+        ensures { result ≡ specs.element (specs.tag_text tag) attributes children }
+    {
+        let mut bytes = Html::void(tag, attributes).bytes;
+        bytes.extend_from_slice(children.bytes.as_slice());
+        bytes.extend_from_slice(b"</");
+        bytes.extend_from_slice(tag_text(tag));
+        bytes.push(b'>');
+        Html { bytes }
+    }
+
+    pub fn as_bytes(&self) -> &[u8]
+        ensures { result.now ≡ self.now }
+    {
+        self.bytes.as_slice()
+    }
+}

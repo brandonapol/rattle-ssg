@@ -1,0 +1,35 @@
+#![dialect(Rust)]
+
+mod content;
+mod output;
+mod pages;
+mod site;
+
+use std::env;
+
+fn generate(source: &str, destination: &str) -> Result<usize, String> {
+    let site = site::load(source)?;
+    let files = output::static_files(&format!("{source}/static"))?;
+    let pages = pages::all(&site)?;
+    output::check(&site, &pages, &files)?;
+    output::write(source, destination, &site, &pages, &files)?;
+    Ok(pages.len())
+}
+
+fn main() -> u8 {
+    let arguments: Vec<String> = env::args().collect();
+    if arguments.len() != 3 {
+        eprintln!("usage: rattle_ssg SOURCE DESTINATION");
+        return 2;
+    }
+    match generate(&arguments[1], &arguments[2]) {
+        Ok(count) => {
+            println!("wrote {count} pages to {}", arguments[2]);
+            0
+        }
+        Err(message) => {
+            eprintln!("error: {message}");
+            1
+        }
+    }
+}
